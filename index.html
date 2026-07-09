@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#09090b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Poster Factory</title>
+<link rel="manifest" href="manifest.json">
+<style>
+/* ============================================================
+   Design System
+   ============================================================ */
+:root {
+  --bg:        #0c0c0f;
+  --bg-card:   #16161a;
+  --bg-input:  #1c1c21;
+  --border:    #28282e;
+  --border-hi: #40404a;
+  --text:      #f4f4f5;
+  --text-2:    #b0b0b8;
+  --text-3:    #787882;
+  --accent:    #6366f1;
+  --accent-hi: #818cf8;
+  --accent-bg: rgba(99,102,241,0.12);
+  --radius-sm: 8px;
+  --radius:    12px;
+  --radius-lg: 16px;
+  --font:      -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono: 'SF Mono','Cascadia Code','Consolas',monospace;
+  --safe-bot:  env(safe-area-inset-bottom, 0px);
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  width:100%;height:100%;height:-webkit-fill-available;
+  overflow:hidden;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  font-family:var(--font);background:var(--bg);color:var(--text);
+}
+body{display:flex;flex-direction:column}
+
+/* ============================================================
+   Status Bar
+   ============================================================ */
+#status-bar{
+  background:#0f2b0f;color:#6ee7b7;font-size:11px;padding:4px 16px;
+  text-align:center;font-family:var(--font-mono);flex-shrink:0;display:none;
+}
+#status-bar.error{background:#2b0f0f;color:#fca5a5;display:block}
+#status-bar.ok{display:block}
+
+/* ============================================================
+   App Shell
+   ============================================================ */
+#app{display:flex;flex-direction:column;flex:1;min-height:0}
+@media(min-width:768px){#app{flex-direction:row}}
+
+/* Canvas */
+#canvas-area{
+  flex:1;display:flex;align-items:center;justify-content:center;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(99,102,241,0.04) 0%, transparent 70%),
+    radial-gradient(ellipse at 80% 20%, rgba(129,140,248,0.03) 0%, transparent 50%),
+    var(--bg);
+  min-height:240px;min-width:0;
+  position:relative;padding:8px;
+}
+#canvas-area canvas{display:block;max-width:100%;max-height:100%;border-radius:4px}
+#canvas-area .placeholder{text-align:center;color:var(--text-3);line-height:2.2}
+#canvas-area .placeholder svg{margin-bottom:8px;opacity:0.3}
+
+/* Loading overlay */
+#loading{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:16px;
+  background:rgba(9,9,11,0.85);z-index:5;
+}
+#loading.hidden{display:none}
+#loading .spinner{
+  width:32px;height:32px;border:2.5px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading .txt{color:var(--text-2);font-size:14px}
+#loading .ellipsis::after{
+  content:'';animation:dots 1.5s steps(4,end) infinite;
+}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+
+/* ============================================================
+   Control Panel
+   ============================================================ */
+#controls{
+  background:var(--bg-card);border-top:1px solid var(--border);
+  padding:16px;padding-bottom:calc(16px + var(--safe-bot));
+  flex-shrink:0;display:flex;flex-direction:column;gap:14px;
+}
+@media(min-width:768px){
+  #controls{
+    width:var(--panel-w,360px);min-width:280px;max-width:560px;
+    border-top:none;border-left:1px solid var(--border);
+    padding:24px 20px;overflow-y:auto;gap:18px;
+  }
+}
+
+/* Section labels */
+.sec-label{
+  font-size:11px;font-weight:600;text-transform:uppercase;
+  letter-spacing:0.08em;color:var(--text-3);
+  display:flex;align-items:center;gap:6px;
+}
+.sec-label svg{width:14px;height:14px;opacity:0.6}
+
+/* ============================================================
+   Chip Groups (Type & Style)
+   ============================================================ */
+.chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.chip{
+  padding:7px 14px;border-radius:20px;font-size:13px;font-weight:500;
+  background:var(--bg-input);border:1px solid var(--border);color:var(--text-2);
+  cursor:pointer;white-space:nowrap;transition:all .18s;user-select:none;
+}
+.chip:active{transform:scale(.96)}
+.chip.active{
+  background:var(--text);color:var(--bg);border-color:var(--text);
+  font-weight:600;
+}
+
+/* Style chips are smaller */
+#style-row .chip{padding:5px 11px;font-size:12px}
+
+/* ============================================================
+   Prompt Input Area
+   ============================================================ */
+#prompt-box{
+  display:flex;flex-direction:column;gap:10px;
+}
+#prompt-input{
+  width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius);
+  padding:14px 16px;font-size:15px;color:var(--text);outline:none;
+  font-family:var(--font);line-height:1.5;resize:none;min-height:60px;
+  transition:border-color .2s;
+}
+#prompt-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+#prompt-input::placeholder{color:var(--text-3)}
+
+#prompt-actions{display:flex;gap:10px}
+.btn{
+  padding:12px 20px;border-radius:var(--radius);font-size:14px;font-weight:600;
+  border:none;cursor:pointer;transition:all .18s;user-select:none;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-family:var(--font);
+}
+.btn:active{transform:scale(.97)}
+.btn-primary{
+  flex:1;background:var(--text);color:var(--bg);
+}
+.btn-primary:hover{background:#e4e4e7}
+.btn-accent{
+  background:var(--accent-bg);color:var(--accent-hi);border:1px solid rgba(99,102,241,0.2);
+}
+.btn-accent:hover{background:rgba(99,102,241,0.2)}
+.btn-accent:disabled{opacity:.4;pointer-events:none}
+.btn svg{width:20px;height:20px;flex-shrink:0}
+.btn svg{stroke:#c8c8d0;fill:none}
+.btn-primary svg{stroke:none;fill:#0c0c0f}
+.btn-accent svg{stroke:#818cf8}
+.btn-accent:disabled svg{stroke:rgba(129,140,248,0.35)}
+
+/* ============================================================
+   Toolbar (bottom row)
+   ============================================================ */
+#toolbar{
+  display:flex;gap:8px;
+}
+.tool-btn{
+  flex:1;padding:10px 8px;border-radius:var(--radius-sm);
+  background:var(--bg-input);border:1px solid var(--border);
+  font-size:12px;font-weight:500;cursor:pointer;transition:all .18s;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  font-family:var(--font);user-select:none;
+  color:var(--text-2);
+}
+.tool-btn svg{width:20px;height:20px;flex-shrink:0;stroke:#c0c0c8}
+.tool-btn:active{transform:scale(.96)}
+.tool-btn:hover{border-color:var(--border-hi);color:var(--text)}
+.tool-btn:hover svg{stroke:#e0e0e4}
+.tool-btn.export-btn{border-color:rgba(99,102,241,0.3);color:var(--accent-hi)}
+.tool-btn.export-btn svg{stroke:var(--accent-hi)}
+@media(min-width:768px){
+  .tool-btn{flex-direction:row;justify-content:center;padding:10px 16px;font-size:13px}
+}
+
+/* ============================================================
+   Bottom Sheet (Adjust / History / Seed)
+   ============================================================ */
+#sheet-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:10;
+  opacity:0;pointer-events:none;transition:opacity .25s;
+}
+#sheet-overlay.open{opacity:1;pointer-events:auto}
+#sheet{
+  position:fixed;bottom:0;left:0;right:0;z-index:11;
+  background:var(--bg-card);border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+  transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1);
+  max-height:55vh;display:flex;flex-direction:column;
+  padding-bottom:var(--safe-bot);
+}
+#sheet.open{transform:translateY(0)}
+#sheet-handle{
+  width:36px;height:4px;background:var(--border-hi);border-radius:2px;
+  margin:14px auto 10px;flex-shrink:0;
+}
+#sheet-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;padding:0 16px}
+#sheet-tabs button{
+  flex:1;padding:12px 0;background:none;border:none;color:var(--text-3);
+  font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font);
+  border-bottom:2px solid transparent;transition:all .2s;
+}
+#sheet-tabs button.active{color:var(--text);border-bottom-color:var(--text)}
+#sheet-content{flex:1;overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch}
+
+/* Sheet: Sliders */
+.slider-group{margin-bottom:18px}
+.slider-group header{display:flex;justify-content:space-between;margin-bottom:8px}
+.slider-group label{font-size:13px;color:var(--text-2)}
+.slider-group .val{font-size:13px;color:var(--text);font-family:var(--font-mono)}
+.slider-group input[type=range]{
+  width:100%;-webkit-appearance:none;height:6px;
+  background:var(--bg-input);border-radius:3px;outline:none;
+}
+.slider-group input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:24px;height:24px;border-radius:50%;
+  background:var(--text);cursor:pointer;border:2px solid var(--bg-card);
+  box-shadow:0 0 0 2px var(--border);
+}
+
+/* Sheet: History */
+#history-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.history-item{
+  aspect-ratio:1;border-radius:var(--radius-sm);overflow:hidden;cursor:pointer;
+  border:2px solid transparent;background:var(--bg-input);position:relative;
+}
+.history-item:active{border-color:var(--accent)}
+.history-item img{width:100%;height:100%;object-fit:cover;display:block}
+.history-item .tag{
+  position:absolute;bottom:4px;right:4px;
+  background:rgba(0,0,0,0.7);color:var(--text-2);font-size:10px;
+  padding:2px 6px;border-radius:4px;
+}
+
+/* Sheet: Seed */
+.seed-box{
+  display:flex;align-items:center;gap:8px;
+  background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);
+  padding:14px 16px;
+}
+.seed-box .seed-val{flex:1;color:var(--text);font-family:var(--font-mono);font-size:16px;word-break:break-all}
+.seed-box button{background:none;border:none;color:var(--text-3);cursor:pointer;font-size:18px;padding:4px}
+.seed-box button:active{color:var(--text)}
+.seed-input{
+  width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);
+  padding:12px 14px;font-size:16px;color:var(--text);margin-top:12px;outline:none;
+  font-family:var(--font-mono);
+}
+.seed-input:focus{border-color:var(--accent)}
+
+/* Sheet: buttons */
+.sheet-btn-row{display:flex;gap:8px;margin-top:14px}
+.sheet-btn{
+  flex:1;padding:10px 0;border-radius:var(--radius-sm);font-size:13px;font-weight:600;
+  border:none;cursor:pointer;transition:all .18s;font-family:var(--font);
+  text-align:center;user-select:none;
+}
+.sheet-btn:active{transform:scale(.97)}
+.sheet-btn.outline{background:transparent;color:var(--text-2);border:1px solid var(--border)}
+.sheet-btn.fill{background:var(--text);color:var(--bg)}
+
+/* ============================================================
+   Prompt Optimization Modal
+   ============================================================ */
+#pm-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:15;
+  opacity:0;pointer-events:none;transition:opacity .25s;
+}
+#pm-overlay.open{opacity:1;pointer-events:auto}
+#pm-modal{
+  position:fixed;bottom:0;left:0;right:0;z-index:16;
+  background:var(--bg-card);border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+  transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1);
+  padding:20px;padding-bottom:calc(20px + var(--safe-bot));
+  display:flex;flex-direction:column;gap:14px;max-height:70vh;
+  overflow-y:auto;
+}
+#pm-modal.open{transform:translateY(0)}
+.pm-header{display:flex;justify-content:space-between;align-items:center}
+.pm-header h3{font-size:16px;font-weight:600;color:var(--accent-hi);display:flex;align-items:center;gap:8px}
+.pm-header button{
+  width:32px;height:32px;border-radius:50%;background:var(--bg-input);
+  border:1px solid var(--border);color:var(--text-3);font-size:16px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+}
+.pm-tags{display:flex;gap:6px}
+.pm-tags span{
+  padding:5px 12px;border-radius:14px;font-size:12px;
+  background:var(--bg-input);color:var(--text-2);
+}
+#pm-text{
+  width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius);
+  padding:14px;color:var(--text);font-size:14px;line-height:1.7;resize:none;
+  font-family:var(--font);outline:none;min-height:90px;max-height:35vh;
+  overflow-y:auto;
+}
+#pm-text:focus{border-color:var(--accent)}
+.pm-actions{display:flex;gap:10px}
+
+/* ============================================================
+   Chat Modal
+   ============================================================ */
+#chat-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:15;
+  opacity:0;pointer-events:none;transition:opacity .25s;
+}
+#chat-overlay.open{opacity:1;pointer-events:auto}
+#chat-modal{
+  position:fixed;bottom:0;left:0;right:0;z-index:16;
+  background:var(--bg-card);border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+  transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1);
+  display:flex;flex-direction:column;max-height:75vh;
+  padding-bottom:var(--safe-bot);
+}
+#chat-modal.open{transform:translateY(0)}
+#chat-msgs{
+  flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;
+  -webkit-overflow-scrolling:touch;min-height:120px;
+}
+.chat-msg{display:flex;gap:10px;max-width:90%}
+.chat-msg.user{align-self:flex-end;flex-direction:row-reverse}
+.chat-msg .bubble{
+  padding:10px 14px;border-radius:16px;font-size:14px;line-height:1.5;
+  word-break:break-word;
+}
+.chat-msg.user .bubble{background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.chat-msg.ai .bubble{background:var(--bg-input);color:var(--text);border-bottom-left-radius:4px}
+.chat-msg .thumb{
+  width:56px;height:56px;border-radius:8px;object-fit:cover;flex-shrink:0;
+  background:var(--bg-input);border:1px solid var(--border);
+}
+.chat-msg.system .bubble{
+  background:transparent;color:var(--text-3);font-size:12px;
+  text-align:center;padding:4px;
+}
+.chat-msg.system{align-self:center;max-width:100%}
+
+#chat-input-row{
+  display:flex;gap:8px;padding:12px 16px;
+  border-top:1px solid var(--border);align-items:center;
+}
+#chat-input{
+  flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:20px;
+  padding:10px 16px;font-size:14px;color:var(--text);outline:none;font-family:var(--font);
+}
+#chat-input:focus{border-color:var(--accent)}
+#chat-send{
+  width:40px;height:40px;border-radius:50%;background:var(--accent);border:none;
+  color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;transition:opacity .2s;
+}
+#chat-send:disabled{opacity:.35;pointer-events:none}
+#chat-send svg{stroke:#fff}
+
+/* ============================================================
+   Toast
+   ============================================================ */
+#toast{
+  position:fixed;bottom:120px;left:50%;transform:translateX(-50%);
+  background:var(--border-hi);color:var(--text);padding:10px 24px;
+  border-radius:20px;font-size:14px;pointer-events:none;
+  opacity:0;transition:opacity .3s;z-index:20;
+}
+#toast.show{opacity:1}
+
+/* ============================================================
+   Resize Handle (desktop)
+   ============================================================ */
+#resize-handle{display:none}
+@media(min-width:768px){
+  #resize-handle{
+    display:block;width:6px;cursor:col-resize;
+    background:transparent;flex-shrink:0;
+    position:relative;z-index:2;transition:background .2s;
+  }
+  #resize-handle:hover,#resize-handle.dragging{background:var(--accent)}
+  #resize-handle::after{
+    content:'';position:absolute;inset:-4px 0;
+  }
+}
+
+/* ============================================================
+   Fixes
+   ============================================================ */
+@supports(-webkit-touch-callout:none){
+  input,textarea,select{font-size:16px!important}
+}
+</style>
+</head>
+<body>
+
+<div id="status-bar"></div>
+
+<div id="app">
+  <!-- Canvas -->
+  <div id="canvas-area">
+    <div class="placeholder" id="placeholder">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4">
+        <rect x="3" y="3" width="18" height="18" rx="3"/>
+        <circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
+      </svg>
+      <div>输入描述生成图片，或点"上传"选照片<br>截图后 Ctrl+V 直接粘贴</div>
+    </div>
+    <div id="loading" class="hidden">
+      <div class="spinner"></div>
+      <div class="txt">生成中<span class="ellipsis"></span></div>
+    </div>
+    <canvas id="canvas" style="display:none"></canvas>
+    <!-- Gallery nav -->
+    <div id="gallery-nav" style="display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);align-items:center;gap:12px;background:rgba(0,0,0,0.7);border-radius:20px;padding:6px 14px;z-index:3">
+      <button id="gal-prev" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:4px 8px">◂</button>
+      <span id="gal-count" style="color:#ccc;font-size:12px;font-family:var(--font-mono)">1/1</span>
+      <button id="gal-next" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:4px 8px">▸</button>
+    </div>
+  </div>
+
+  <!-- Resize handle (desktop only) -->
+  <div id="resize-handle"></div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <!-- Type -->
+    <div>
+      <div class="sec-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+        用途
+      </div>
+      <div class="chip-row" id="type-row" style="margin-top:8px">
+        <button class="chip active" data-type="poster">海报</button>
+        <button class="chip" data-type="photo">照片</button>
+        <button class="chip" data-type="wallpaper">壁纸</button>
+        <button class="chip" data-type="avatar">头像</button>
+      </div>
+    </div>
+
+    <!-- Style -->
+    <div>
+      <div class="sec-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/><path d="M12 2a15.3 15.3 0 0 0-4 10 15.3 15.3 0 0 0 4 10"/></svg>
+        风格 · <span id="style-pick-label" style="color:var(--accent-hi);cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0">宫崎骏风 ▾</span>
+      </div>
+      <div class="chip-row" id="style-row" style="margin-top:8px;max-height:96px;overflow-y:auto">
+        <!-- populated by JS -->
+      </div>
+    </div>
+
+    <!-- Prompt -->
+    <div id="prompt-box">
+      <textarea id="prompt-input" placeholder="用口语描述你想要的画面…" rows="2"
+                autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+      <div id="prompt-actions">
+        <button class="btn btn-accent" id="btn-optimize" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+          AI 优化
+        </button>
+        <button class="btn btn-primary" id="btn-generate">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          生成
+        </button>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div id="toolbar">
+      <button class="tool-btn" id="btn-adjust">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><circle cx="4" cy="12" r="2"/><circle cx="12" cy="10" r="2"/><circle cx="20" cy="14" r="2"/></svg>
+        调整
+      </button>
+      <button class="tool-btn" id="btn-chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        对话
+      </button>
+      <button class="tool-btn" id="btn-history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        历史
+      </button>
+      <button class="tool-btn" id="btn-upload">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        上传
+      </button>
+      <button class="tool-btn export-btn" id="btn-export">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出
+      </button>
+    </div>
+    <!-- Style extraction row (visible when image uploaded) -->
+    <div id="style-transfer-bar" style="display:none;background:rgba(99,102,241,0.06);border:1px solid rgba(99,102,241,0.15);border-radius:var(--radius-sm);padding:10px 14px">
+      <p style="font-size:12px;color:var(--text-2);margin-bottom:8px;line-height:1.6">
+        上传参考图 → 点<b style="color:var(--accent-hi)">提取风格</b> → AI 分析风格词 → 自动拼入提示词
+      </p>
+      <div id="style-result" style="display:none;margin-bottom:8px">
+        <div style="font-size:11px;color:var(--text-3);margin-bottom:4px">提取的风格描述：</div>
+        <div id="style-desc" style="font-size:12px;color:var(--text);background:var(--bg-input);padding:8px 12px;border-radius:6px;line-height:1.5;max-height:80px;overflow-y:auto"></div>
+      </div>
+      <button class="btn btn-accent" id="btn-style-transfer" style="width:100%">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        提取风格
+      </button>
+    </div>
+    <input type="file" id="file-input" accept="image/*" multiple style="display:none"></div>
+  </div>
+</div>
+
+<!-- Bottom Sheet -->
+<div id="sheet-overlay"></div>
+<div id="sheet">
+  <div id="sheet-handle"></div>
+  <div id="sheet-tabs">
+    <button class="active" data-tab="adjust">调整</button>
+    <button data-tab="history">历史</button>
+    <button data-tab="seed">种子</button>
+    <button data-tab="settings">设置</button>
+  </div>
+  <div id="sheet-content"></div>
+</div>
+
+<!-- Prompt Modal -->
+<div id="pm-overlay"></div>
+<div id="pm-modal">
+  <div class="pm-header">
+    <h3><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg> AI 优化结果</h3>
+    <button id="pm-close">✕</button>
+  </div>
+  <div class="pm-tags">
+    <span id="pm-style"></span>
+    <span id="pm-type"></span>
+  </div>
+  <div>
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+      <span style="font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em">English Prompt（用于生成）</span>
+    </div>
+    <textarea id="pm-text" rows="4"></textarea>
+  </div>
+  <div style="background:rgba(99,102,241,0.06);border:1px solid rgba(99,102,241,0.15);border-radius:var(--radius-sm);padding:12px 14px">
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-hi)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span style="font-size:11px;font-weight:600;color:var(--accent-hi);text-transform:uppercase;letter-spacing:.06em">优化说明</span>
+    </div>
+    <p id="pm-zh" style="font-size:13px;color:var(--text-2);line-height:1.6;margin:0"></p>
+  </div>
+  <div class="pm-actions">
+    <button class="sheet-btn outline" id="pm-retry">重新优化</button>
+    <button class="sheet-btn fill" id="pm-use">使用并生成</button>
+  </div>
+</div>
+
+<!-- Chat Modal -->
+<div id="chat-overlay"></div>
+<div id="chat-modal">
+  <div class="pm-header">
+    <h3>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      对话编辑
+    </h3>
+    <button id="chat-close">✕</button>
+  </div>
+  <div id="chat-msgs"></div>
+  <div id="chat-input-row">
+    <input id="chat-input" type="text" placeholder="描述你想改什么，如：把天空变红…" autocomplete="off">
+    <button id="chat-send">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+var statusBar = document.getElementById('status-bar');
+function status(msg,isErr){statusBar.textContent=msg;statusBar.className=isErr?'error':'ok';console.log('[PF]',msg);}
+
+try{
+
+/* ============================================================
+   Constants & State
+   ============================================================ */
+// Max free API resolution; export upscales to 1080p+
+var IMG={avatar:[1024,1024],poster:[768,1152],wallpaper:[1920,1080],photo:[1280,960]};
+// 1080p export targets (used for canvas upscale on export)
+var EXPORT_SZ={avatar:[1080,1080],poster:[1080,1620],wallpaper:[1920,1080],photo:[1440,1080]};
+
+// Named style library — each has Chinese name + detailed English prompt
+var STYLE_LIBRARY=[
+  {name:'宫崎骏风',prompt:'Studio Ghibli style, Hayao Miyazaki aesthetic, hand-drawn animation feel, soft watercolor backgrounds, gentle natural lighting, pastoral scenery, nostalgic warm atmosphere, painterly details, whimsical and serene mood'},
+  {name:'新海诚风',prompt:'Makoto Shinkai style, ultra-detailed photorealistic sky, dramatic lens flare and god rays, vibrant blue and orange tones, emotional cinematic lighting, soft bokeh depth of field, highly detailed urban or natural landscapes'},
+  {name:'莫奈印象派',prompt:'Claude Monet Impressionist style, visible brushstrokes, soft diffused light, pastel and muted color palette, atmospheric haze, focus on light and color over detail, dreamy garden and water scenes'},
+  {name:'梵高后印象派',prompt:'Van Gogh Post-Impressionist style, bold swirling brushstrokes, thick impasto texture, vivid contrasting colors, emotional intensity, expressive distorted forms, golden yellow and deep blue palette'},
+  {name:'浮世绘',prompt:'Japanese Ukiyo-e woodblock print style, flat color areas, bold dark outlines, limited color palette, decorative patterns, stylized waves and nature, asymmetrical composition, Hokusai influence'},
+  {name:'水墨画',prompt:'Chinese ink wash painting style, monochrome black ink, soft brushstrokes, negative space composition, rice paper texture, minimalist aesthetic, zen atmosphere, fluid gradients from dark to light'},
+  {name:'赛博朋克',prompt:'Cyberpunk style, neon lights, rain-slicked streets, dystopian cityscape, high contrast, purple and cyan color palette, holographic reflections, gritty futuristic atmosphere, blade runner aesthetic'},
+  {name:'像素艺术',prompt:'Pixel art style, visible pixel grid, limited color palette, retro 8-bit or 16-bit game aesthetic, crisp edges, chunky details, nostalgic video game feel'},
+  {name:'波普艺术',prompt:'Pop Art style, Andy Warhol aesthetic, bold flat colors, halftone dot patterns, comic book Ben-Day dots, high contrast, repetitive imagery, vibrant primary colors, graphic and playful'},
+  {name:'极简扁平',prompt:'Minimalist flat design style, clean geometric shapes, limited color palette, no gradients or shadows, bold simplicity, negative space, modern graphic design aesthetic'},
+  {name:'复古胶片',prompt:'Vintage film photography style, Kodak Portra color profile, film grain texture, soft warm tones, slight light leaks, nostalgic 1970s-1990s look, muted pastel color palette, analog imperfections'},
+  {name:'3D渲染',prompt:'3D rendered style, Cinema 4D or Blender aesthetic, ray-traced lighting, smooth subsurface scattering, glossy materials, shallow depth of field, clean modern look, realistic textures'},
+  {name:'水彩手绘',prompt:'Watercolor painting style, transparent layered washes, soft color bleeding, paper texture visible, delicate brushstrokes, organic edges, light and airy feel, artistic handmade quality'},
+  {name:'油画质感',prompt:'Oil painting style, thick impasto brushstrokes, rich color depth, canvas texture, classical painting composition, dramatic chiaroscuro lighting, warm earth tones'},
+  {name:'线稿素描',prompt:'Line art sketch style, fine ink pen lines, cross-hatching shading, black and white or monochrome, hand-drawn quality, detailed linework, manga or comic inking style'},
+  {name:'低多边形',prompt:'Low poly 3D style, faceted geometric surfaces, flat shading, minimalist 3D shapes, clean edges, game asset aesthetic, colorful and playful, no smooth curves'},
+  {name:'蒸汽波',prompt:'Vaporwave aesthetic, pink and teal color palette, 1980s-90s retro, glitch effects, marble statues, neon grid, synthwave sunset, nostalgic computer graphics, lo-fi dreamy atmosphere'},
+  {name:'超写实',prompt:'Hyperrealistic photography style, 8K ultra detailed, sharp focus, professional studio lighting, flawless textures, macro detail, photorealistic rendering, commercial photography quality'},
+  {name:'剪纸拼贴',prompt:'Paper cutout collage style, layered paper texture, craft aesthetic, handmade feel, visible paper edges, overlapping geometric shapes, folk art influence, warm organic textures'},
+  {name:'涂鸦街头',prompt:'Street art graffiti style, spray paint texture, bold vibrant colors, urban wall aesthetic, stencil effects, drip marks, Banksy or Keith Haring influence, raw expressive energy'},
+  {name:'工笔国画',prompt:'Chinese Gongbi fine brush painting style, meticulous detail, smooth gradient colors, silk texture, classical Chinese subjects, elegant composition, Song dynasty court painting influence'},
+  {name:'装饰艺术',prompt:'Art Deco style, geometric symmetry, gold and black palette, luxurious materials, streamlined forms, 1920s elegance, Great Gatsby aesthetic, bold typography, sunburst patterns'},
+  {name:'暗黑哥特',prompt:'Dark gothic style, dramatic shadows, Victorian architecture, moody atmosphere, deep blacks and blood reds, ornate details, Tim Burton or Dark Souls aesthetic, mysterious and haunting'},
+  {name:'极简摄影',prompt:'Fine art minimal photography, single subject, vast negative space, muted color palette, clean composition, soft natural light, zen simplicity, high-end gallery aesthetic'},
+  {name:'写实摄影',prompt:'Professional photography style, natural lighting, realistic colors, sharp focus, documentary or portrait photography, true-to-life rendering, no stylization or special effects'}
+];
+
+// Map style names to index
+var STYLES={};
+for(var i=0;i<STYLE_LIBRARY.length;i++){STYLES[STYLE_LIBRARY[i].name]=i}
+var TYPES={avatar:'头像',poster:'海报',wallpaper:'壁纸',photo:'照片'};
+
+// Type-specific guidance appended to optimization
+var TYPE_GUIDE={
+  avatar:'For avatar: centered subject, clean background, face clearly visible, circular crop compatible, professional look. CRITICAL: correct anatomy, realistic proportions, natural spatial positioning.',
+  poster:'For poster: bold composition, strong visual impact, title text space at top/bottom, graphic design aesthetic, dramatic lighting, eye-catching colors. CRITICAL: correct spatial relationships, physically plausible scene, no floating objects.',
+  wallpaper:'For desktop wallpaper: atmospheric calm mood, negative space on left/top for desktop icons, not cluttered, pleasant for daily viewing, subtle colors. CRITICAL: natural depth of field, horizon placement, realistic scale.',
+  photo:'For photograph: natural camera composition, realistic depth of field, candid feel, true-to-life lighting, no graphic design elements. CRITICAL: plausible scene, correct perspective, realistic shadows and reflections, proper occlusion.'
+};
+
+// Quality keywords appended to EVERY prompt to maintain quality across iterations
+var QUALITY_SUFFIX='high resolution, ultra detailed, sharp focus, professional quality, photorealistic rendering';
+
+var S={
+  type:'poster',styleIdx:0,prompt:'',  // styleIdx = index in STYLE_LIBRARY
+  seed:Math.floor(Math.random()*1e9),currentUrl:null,currentImg:null,
+  history:[],brightness:100,contrast:100,saturation:100
+};
+
+try{var saved=JSON.parse(localStorage.getItem('pf_hist')||'[]');S.history=Array.isArray(saved)?saved.slice(0,20):[]}catch(e){S.history=[]}
+var API_KEY='';
+try{API_KEY=localStorage.getItem('pf_apikey')||''}catch(e){}
+if(API_KEY)status('API Key 已加载 — 支持风格迁移');
+
+/* ============================================================
+   DOM
+   ============================================================ */
+var canvas=document.getElementById('canvas');
+var ctx=canvas?canvas.getContext('2d'):null;
+var loadingEl=document.getElementById('loading');
+var loadingTxt=loadingEl?loadingEl.querySelector('.txt'):null;
+var sheet=document.getElementById('sheet');
+var sheetOverlay=document.getElementById('sheet-overlay');
+var sheetContent=document.getElementById('sheet-content');
+var toast=document.getElementById('toast');
+var pmOverlay=document.getElementById('pm-overlay');
+var pmModal=document.getElementById('pm-modal');
+var pmText=document.getElementById('pm-text');
+var pmStyle=document.getElementById('pm-style');
+var pmType=document.getElementById('pm-type');
+
+if(!ctx){status('Canvas 不可用',true);return}
+status('就绪 — 输入描述，点 AI 优化');
+
+/* ============================================================
+   Toast
+   ============================================================ */
+var toastTimer;
+function showToast(msg){
+  toast.textContent=msg;toast.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){toast.classList.remove('show')},2000);
+}
+
+/* ============================================================
+   Loading
+   ============================================================ */
+function setLoading(show,txt){
+  if(txt&&loadingTxt)loadingTxt.textContent=txt;
+  loadingEl.classList.toggle('hidden',!show);
+}
+
+/* ============================================================
+   Canvas Render
+   ============================================================ */
+function renderCanvas(img){
+  S.currentImg=img;
+  document.getElementById('placeholder').style.display='none';
+  canvas.style.display='block';
+  var maxW=(canvas.parentElement.clientWidth-16)||300;
+  var maxH=(canvas.parentElement.clientHeight-16)||300;
+  var w=img.naturalWidth||img.width||512;
+  var h=img.naturalHeight||img.height||512;
+  var s=Math.min(maxW/w,maxH/h,1);
+  w=Math.floor(w*s);h=Math.floor(h*s);
+  canvas.width=w;canvas.height=h;
+  ctx.filter='brightness('+S.brightness+'%) contrast('+S.contrast+'%) saturate('+S.saturation+'%)';
+  ctx.drawImage(img,0,0,w,h);
+  ctx.filter='none';
+}
+function reapplyFilters(){if(S.currentImg)renderCanvas(S.currentImg)}
+
+/* ============================================================
+   API
+   ============================================================ */
+function buildUrl(prompt,type,seed){
+  var sz=IMG[type]||IMG.avatar;
+  // Always append quality suffix if not already present
+  if(prompt.indexOf(QUALITY_SUFFIX)===-1)prompt=prompt+', '+QUALITY_SUFFIX;
+  var params='width='+sz[0]+'&height='+sz[1]+'&model=flux&nologo=true&seed='+seed;
+  return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?'+params;
+}
+
+function generateImage(prompt,type,seed){
+  S.prompt=prompt;S.type=type;S.seed=seed;
+  S.currentUrl=buildUrl(prompt,type,seed);
+  setLoading(true,'生成中');
+
+  var img=new Image();img.crossOrigin='anonymous';
+  var timeout=setTimeout(function(){setLoading(false);showToast('超时，请检查网络后重试')},60000);
+
+  img.onload=function(){
+    clearTimeout(timeout);setLoading(false);
+    try{
+      renderCanvas(img);
+      S.history.unshift({url:S.currentUrl,prompt:prompt,type:type,seed:seed,timestamp:Date.now(),thumbW:canvas.width,thumbH:canvas.height});
+      if(S.history.length>20)S.history.pop();saveHistory();
+      showToast('生成完成');
+      status('最后生成: '+prompt.slice(0,30)+'…');
+    }catch(e){showToast('渲染失败: '+e.message);status('渲染失败: '+e.message,true)}
+  };
+  img.onerror=function(){clearTimeout(timeout);setLoading(false);showToast('加载失败，请检查网络');status('图片加载失败',true)};
+  img.src=S.currentUrl;
+}
+
+function saveHistory(){
+  try{
+    var slim=S.history.map(function(h){return{url:h.url,prompt:h.prompt,type:h.type,seed:h.seed,timestamp:h.timestamp,thumbW:h.thumbW,thumbH:h.thumbH}});
+    localStorage.setItem('pf_hist',JSON.stringify(slim));
+  }catch(e){}
+}
+
+/* ============================================================
+   Prompt Optimization (bilingual: EN for generation, ZH for learning)
+   ============================================================ */
+var optimizedEN='';  // English prompt used for image generation
+var optimizedZH='';  // Chinese explanation for user understanding
+
+function optimizePrompt(){
+  var raw=document.getElementById('prompt-input').value.trim();
+  if(!raw)return showToast('请先输入画面描述');
+
+  // Clean system prompt — short, imperative, with clear separator
+  var sys='System: Convert casual image description to professional Flux prompt. '+
+    'Purpose: '+(TYPES[S.type]||'image')+'. '+(TYPE_GUIDE[S.type]||'')+' '+
+    'Style: '+(STYLE_LIBRARY[S.styleIdx]?STYLE_LIBRARY[S.styleIdx].name:'写实摄影')+'. '+
+    'CRITICAL: If the description mentions a real landmark, building, location, character, or famous subject, '+
+    'FIRST recall or describe its key visual characteristics (shape, color, size, materials, distinctive features) '+
+    'so the image model renders it accurately. Then include these details in the prompt. '+
+    'Ensure correct spatial relationships, realistic proportions, proper perspective, natural physics. '+
+    'No impossible geometries, no floating objects, no anatomical errors. '+
+    'Always include: '+QUALITY_SUFFIX+'. '+
+    'Output ONLY two parts separated by [---]: '+
+    'Part1=optimized English prompt(under 150 words,no markdown,no quotes). '+
+    'Part2=Chinese explanation of improvements(under 50 chars). '+
+    'NO reasoning. NO JSON. NO thinking aloud. ONLY the two parts.\n\n'+
+    'User description: '+raw;
+
+  setLoading(true,'AI 优化中');
+
+  fetch('https://text.pollinations.ai/'+encodeURIComponent(sys))
+    .then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.text()})
+    .then(function(t){
+      setLoading(false);
+      t=t.trim();
+
+      // Detect garbage: if response contains JSON or the word "reasoning", retry once
+      if(t.indexOf('"reasoning"')!==-1||t.indexOf('"role"')!==-1||t.indexOf('{')===0){
+        // Retry with even stricter instructions
+        var retry='Respond with ONLY an image prompt. No JSON. No code. No explanation. Convert this to an image prompt: '+raw;
+        return fetch('https://text.pollinations.ai/'+encodeURIComponent(retry));
+      }
+      return {text:function(){return t}};
+    })
+    .then(function(r){return r.text?r.text():r.text()})
+    .then(function(t){
+      t=(typeof t==='string'?t:'').trim();
+
+      // Parse bilingual output: [EN prompt] [---] [ZH explanation]
+      var parts=t.split('[---]');
+      optimizedEN=(parts[0]||t).trim().replace(/^["']|["']$/g,'');
+      optimizedZH=parts[1]?parts[1].trim():'';
+
+      // Fallback: if output still looks wrong, use simpler parsing
+      if(!optimizedZH||optimizedEN.length<10){
+        // If no separator, split by first Chinese char or use whole text
+        var zhMatch=optimizedEN.match(/[一-鿿]/);
+        if(zhMatch){
+          var idx=optimizedEN.search(/[一-鿿]/);
+          optimizedZH=optimizedEN.slice(idx);
+          optimizedEN=optimizedEN.slice(0,idx).trim();
+        }else{
+          optimizedZH='(可直接使用，或手动编辑英文 prompt)';
+        }
+      }
+      if(optimizedEN.length<10){optimizedEN=t;optimizedZH='(优化失败，请重试)';}
+
+      pmText.value=optimizedEN;
+      document.getElementById('pm-zh').textContent=optimizedZH;
+      pmStyle.textContent=STYLES[S.style]||S.style;
+      pmType.textContent=TYPES[S.type]||S.type;
+      openPm();status('提示词优化完成');
+    })
+    .catch(function(e){setLoading(false);showToast('优化失败: '+e.message);status('优化失败: '+e.message,true)});
+}
+
+function openPm(){pmOverlay.classList.add('open');pmModal.classList.add('open');pmText.focus()}
+function closePm(){pmOverlay.classList.remove('open');pmModal.classList.remove('open')}
+function usePm(){
+  var t=optimizedEN.trim();if(!t)return showToast('提示词不能为空');
+  document.getElementById('prompt-input').value=t;closePm();showToast('提示词已应用');
+  status('已应用优化提示词，正在生成…');
+  generateImage(t,S.type,S.seed);
+}
+
+pmOverlay.addEventListener('click',closePm);
+document.getElementById('pm-close').addEventListener('click',closePm);
+document.getElementById('pm-use').addEventListener('click',usePm);
+document.getElementById('pm-retry').addEventListener('click',function(){closePm();setTimeout(optimizePrompt,300)});
+
+/* ============================================================
+   Bottom Sheet
+   ============================================================ */
+var activeTab='adjust';
+
+function openSheet(tab){
+  activeTab=tab||'adjust';
+  var tabs=document.querySelectorAll('#sheet-tabs button');
+  for(var i=0;i<tabs.length;i++)tabs[i].classList.toggle('active',tabs[i].dataset.tab===activeTab);
+  sheet.classList.add('open');sheetOverlay.classList.add('open');renderSheet();
+}
+function closeSheet(){sheet.classList.remove('open');sheetOverlay.classList.remove('open')}
+sheetOverlay.addEventListener('click',closeSheet);
+
+document.getElementById('sheet-tabs').addEventListener('click',function(e){
+  if(e.target.tagName==='BUTTON'){
+    activeTab=e.target.dataset.tab;
+    var tabs=document.querySelectorAll('#sheet-tabs button');
+    for(var i=0;i<tabs.length;i++)tabs[i].classList.toggle('active',tabs[i].dataset.tab===activeTab);
+    renderSheet();
+  }
+});
+
+function renderSheet(){
+  var h='';
+  if(activeTab==='adjust'){
+    h='<div class="slider-group"><header><label>亮度</label><span class="val" id="lbl-b">'+S.brightness+'%</span></header><input type="range" id="sl-b" min="0" max="200" value="'+S.brightness+'"></div>'+
+      '<div class="slider-group"><header><label>对比度</label><span class="val" id="lbl-c">'+S.contrast+'%</span></header><input type="range" id="sl-c" min="0" max="200" value="'+S.contrast+'"></div>'+
+      '<div class="slider-group"><header><label>饱和度</label><span class="val" id="lbl-s">'+S.saturation+'%</span></header><input type="range" id="sl-s" min="0" max="200" value="'+S.saturation+'"></div>'+
+      '<div class="sheet-btn-row"><button class="sheet-btn outline" id="btn-reset-f">重置</button></div>';
+  }else if(activeTab==='history'){
+    if(!S.history.length)h='<p style="color:var(--text-3);text-align:center;padding:30px">暂无历史</p>';
+    else{
+      h='<div id="history-grid">';
+      for(var i=0;i<S.history.length;i++){
+        var hi=S.history[i];
+        h+='<div class="history-item" data-idx="'+i+'" title="'+hi.prompt+'"><img src="'+hi.url+'" alt loading="lazy" onerror="this.style.opacity=\'0.2\'"><span class="tag">'+hi.type+'</span></div>';
+      }
+      h+='</div><div class="sheet-btn-row"><button class="sheet-btn outline" id="btn-clear-h">清空</button></div>';
+    }
+  }else if(activeTab==='settings'){
+    h='<p style="color:var(--text-3);font-size:13px;margin-bottom:12px">粘贴 Pollinations API Key（<a href="https://enter.pollinations.ai" target="_blank" style="color:var(--accent-hi)">enter.pollinations.ai</a> 免费注册，拿 pk_ 开头的 Key），解锁风格迁移和图片编辑。</p>'+
+      '<input type="password" id="apikey-input" placeholder="pk_xxxxxxxxxxxx" '+
+        'style="width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);'+
+        'padding:12px 14px;font-size:14px;color:var(--text);font-family:var(--font-mono);outline:none;margin-bottom:8px"'+
+        'value="'+API_KEY+'">'+
+      '<button id="btn-save-key" class="sheet-btn fill" style="width:100%;margin-bottom:8px">保存 Key</button>'+
+      '<p id="key-status" style="font-size:12px;color:var(--text-3);text-align:center">'+(API_KEY?'✅ Key 已保存':'⚠️ 未设置 Key，风格迁移不可用')+'</p>';
+  }else if(activeTab==='seed'){
+    h='<p style="color:var(--text-3);font-size:13px;margin-bottom:14px">相同种子 + 提示词 = 相同结果</p>'+
+      '<div class="seed-box"><span class="seed-val" id="seed-d">'+S.seed+'</span><button id="btn-copy-s">📋</button></div>'+
+      '<div class="sheet-btn-row"><button class="sheet-btn outline" id="btn-new-s">随机种子</button></div>'+
+      '<input class="seed-input" type="number" id="seed-in" placeholder="输入种子值后回车…">';
+  }
+  sheetContent.innerHTML=h;
+
+  if(activeTab==='adjust'){
+    bindSlider('sl-b','brightness','lbl-b');bindSlider('sl-c','contrast','lbl-c');bindSlider('sl-s','saturation','lbl-s');
+    var rb=document.getElementById('btn-reset-f');
+    if(rb)rb.addEventListener('click',function(){S.brightness=S.contrast=S.saturation=100;renderSheet();reapplyFilters()});
+  }
+  if(activeTab==='history'){
+    var items=sheetContent.querySelectorAll('.history-item');
+    for(var i=0;i<items.length;i++)items[i].addEventListener('click',function(){
+      var hh=S.history[parseInt(this.dataset.idx)];if(!hh)return;
+      S.seed=hh.seed;S.type=hh.type;S.prompt=hh.prompt;
+      document.getElementById('prompt-input').value=hh.prompt;
+      var cs=document.querySelectorAll('#type-row .chip');
+      for(var j=0;j<cs.length;j++)cs[j].classList.toggle('active',cs[j].dataset.type===hh.type);
+      S.currentUrl=hh.url;
+      var im=new Image();im.crossOrigin='anonymous';im.onload=function(){renderCanvas(im)};im.src=hh.url;
+      closeSheet();
+    });
+    var cb=document.getElementById('btn-clear-h');
+    if(cb)cb.addEventListener('click',function(){S.history=[];saveHistory();renderSheet();showToast('已清空')});
+  }
+  if(activeTab==='seed'){
+    var cp=document.getElementById('btn-copy-s');
+    if(cp)cp.addEventListener('click',function(){navigator.clipboard.writeText(String(S.seed)).then(function(){showToast('已复制')},function(){showToast(String(S.seed))})});
+    var ns=document.getElementById('btn-new-s');
+    if(ns)ns.addEventListener('click',function(){S.seed=Math.floor(Math.random()*1e9);document.getElementById('seed-d').textContent=S.seed;showToast('新种子: '+S.seed)});
+    var si=document.getElementById('seed-in');
+    if(si)si.addEventListener('change',function(){var v=parseInt(this.value);if(!isNaN(v)&&v>0){S.seed=v;document.getElementById('seed-d').textContent=S.seed;showToast('已更新')}this.value=''});
+  }
+  if(activeTab==='settings'){
+    var saveBtn=document.getElementById('btn-save-key');
+    if(saveBtn)saveBtn.addEventListener('click',function(){
+      var k=document.getElementById('apikey-input').value.trim();
+      API_KEY=k;
+      try{localStorage.setItem('pf_apikey',k)}catch(e){}
+      document.getElementById('key-status').textContent=k?'✅ Key 已保存':'⚠️ 未设置 Key';
+      showToast(k?'Key 已保存 ✓':'Key 已清除');
+      status(k?'API Key 就绪 — 风格迁移可用':'API Key 已清除');
+    });
+  }
+}
+
+function bindSlider(id,key,lid){
+  var sl=document.getElementById(id);if(!sl)return;
+  sl.addEventListener('input',function(){S[key]=parseInt(this.value);var lb=document.getElementById(lid);if(lb)lb.textContent=S[key]+'%';reapplyFilters()});
+}
+
+/* ============================================================
+   Export
+   ============================================================ */
+function exportPNG(){
+  var img=S.currentImg;
+  // If in gallery mode, use current gallery image
+  if(uploadIdx>=0&&uploadedImgs[uploadIdx])img=uploadedImgs[uploadIdx].img;
+  if(!img)return showToast('请先生成或上传图片');
+  var isUpload=uploadIdx>=0||!S.currentUrl;
+  var tw,th;
+  if(isUpload){
+    tw=img.naturalWidth||img.width||1920;
+    th=img.naturalHeight||img.height||1080;
+  }else{
+    var es=EXPORT_SZ[S.type]||EXPORT_SZ.wallpaper;
+    tw=es[0];th=es[1];
+  }
+  var ec=document.createElement('canvas');ec.width=tw;ec.height=th;
+  var ex=ec.getContext('2d');
+  // High-quality upscaling
+  ex.imageSmoothingEnabled=true;ex.imageSmoothingQuality='high';
+  ex.filter='brightness('+S.brightness+'%) contrast('+S.contrast+'%) saturate('+S.saturation+'%)';
+  ex.drawImage(img,0,0,tw,th);
+  ec.toBlob(function(b){if(!b)return showToast('导出失败');
+    var u=URL.createObjectURL(b),a=document.createElement('a');
+    var name=uploadIdx>=0&&uploadedImgs[uploadIdx]?uploadedImgs[uploadIdx].name:'poster_'+S.type+'_'+S.seed;
+    a.href=u;a.download=name.replace(/\.[^.]+$/,'')+'_edited.png';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    URL.revokeObjectURL(u);showToast('已导出 PNG ('+tw+'×'+th+')');
+  },'image/png');
+}
+
+/* ============================================================
+   Iteration (seed-locked prompt refinement)
+   ============================================================ */
+/* ============================================================
+   Chat / Conversational Editing
+   ============================================================ */
+var chatMsgs=[];       // [{role:'user'|'ai'|'system', text, thumbUrl}]
+var chatAccPrompt='';  // accumulated full prompt
+var chatOverlay=document.getElementById('chat-overlay');
+var chatModal=document.getElementById('chat-modal');
+var chatMsgsEl=document.getElementById('chat-msgs');
+var chatInput=document.getElementById('chat-input');
+
+function openChat(){
+  if(!S.prompt){showToast('请先生成一张底图');return}
+  // Init chat with current image context
+  if(chatMsgs.length===0){
+    chatAccPrompt=S.prompt;
+    chatMsgs=[{
+      role:'system',text:'对话已开始。描述你想修改的地方，AI 会自动整合并重新生成。',
+      thumbUrl:null
+    },{
+      role:'ai',text:chatAccPrompt,
+      thumbUrl:S.currentUrl
+    }];
+  }
+  renderChat();
+  chatOverlay.classList.add('open');
+  chatModal.classList.add('open');
+  chatInput.focus();
+}
+
+function closeChat(){
+  chatOverlay.classList.remove('open');
+  chatModal.classList.remove('open');
+}
+
+chatOverlay.addEventListener('click',closeChat);
+document.getElementById('chat-close').addEventListener('click',closeChat);
+
+function renderChat(){
+  var h='';
+  for(var i=0;i<chatMsgs.length;i++){
+    var m=chatMsgs[i];
+    if(m.role==='system'){
+      h+='<div class="chat-msg system"><div class="bubble">'+escHtml(m.text)+'</div></div>';
+    }else if(m.role==='user'){
+      h+='<div class="chat-msg user"><div class="bubble">'+escHtml(m.text)+'</div></div>';
+    }else{
+      var thumb=m.thumbUrl?'<img class="thumb" src="'+m.thumbUrl+'" alt="">':'';
+      h+='<div class="chat-msg ai">'+thumb+'<div class="bubble">'+escHtml(m.text)+'</div></div>';
+    }
+  }
+  chatMsgsEl.innerHTML=h;
+  chatMsgsEl.scrollTop=chatMsgsEl.scrollHeight;
+}
+
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+function sendChat(){
+  var text=chatInput.value.trim();
+  if(!text)return;
+
+  // Add user message
+  chatMsgs.push({role:'user',text:text,thumbUrl:null});
+  chatInput.value='';
+  renderChat();
+  document.getElementById('chat-send').disabled=true;
+
+  // Merge with accumulated prompt via LLM
+  var mergePrompt=
+    'System: Merge image prompts. Preserve all quality keywords and spatial details. '+
+    'Output ONLY the updated English prompt, no reasoning, no JSON.\n'+
+    'Current prompt: '+chatAccPrompt+'\n'+
+    'Change request: '+text+'\n'+
+    'Updated prompt (keep quality and spatial consistency):';
+
+  setLoading(true,'AI 整合修改中…');
+
+  fetch('https://text.pollinations.ai/'+encodeURIComponent(mergePrompt))
+    .then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.text()})
+    .then(function(merged){
+      setLoading(false);
+      merged=merged.trim().replace(/^["']|["']$/g,'');
+      chatAccPrompt=merged;
+
+      // Update the main prompt input
+      document.getElementById('prompt-input').value=merged;
+      S.prompt=merged;
+
+      // Generate with same seed
+      generateImage(merged,S.type,S.seed);
+
+      // Wait briefly for image, then add AI message
+      setTimeout(function(){
+        chatMsgs.push({role:'ai',text:merged,thumbUrl:S.currentUrl});
+        renderChat();
+        document.getElementById('chat-send').disabled=false;
+        chatInput.focus();
+      },1500);
+    })
+    .catch(function(e){
+      setLoading(false);
+      // Fallback: simple concatenation
+      chatAccPrompt=chatAccPrompt+', '+text;
+      document.getElementById('prompt-input').value=chatAccPrompt;
+      S.prompt=chatAccPrompt;
+      generateImage(chatAccPrompt,S.type,S.seed);
+      setTimeout(function(){
+        chatMsgs.push({role:'ai',text:chatAccPrompt,thumbUrl:S.currentUrl});
+        renderChat();
+        document.getElementById('chat-send').disabled=false;
+        chatInput.focus();
+      },1500);
+    });
+}
+
+document.getElementById('chat-send').addEventListener('click',sendChat);
+chatInput.addEventListener('keydown',function(e){
+  if(e.key==='Enter')sendChat();
+});
+
+// Enable send button when there's text
+chatInput.addEventListener('input',function(){
+  document.getElementById('chat-send').disabled=!this.value.trim();
+});
+
+function startIterate(){
+  if(!S.prompt)return showToast('请先生成一张底图');
+  openChat();
+}
+
+/* ============================================================
+   Event Binding
+   ============================================================ */
+var promptInput=document.getElementById('prompt-input');
+
+// Enable optimize button when there's text
+promptInput.addEventListener('input',function(){
+  document.getElementById('btn-optimize').disabled=!this.value.trim();
+});
+
+// Generate
+document.getElementById('btn-generate').addEventListener('click',function(){
+  var p=promptInput.value.trim();if(!p)return showToast('请输入描述');
+  generateImage(p,S.type,S.seed);
+});
+
+// Optimize
+document.getElementById('btn-optimize').addEventListener('click',optimizePrompt);
+
+// Enter = generate
+promptInput.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();document.getElementById('btn-generate').click()}});
+
+// Type chips
+document.getElementById('type-row').addEventListener('click',function(e){
+  if(e.target.classList.contains('chip')){S.type=e.target.dataset.type;
+    var cs=document.querySelectorAll('#type-row .chip');
+    for(var i=0;i<cs.length;i++)cs[i].classList.toggle('active',cs[i].dataset.type===S.type)}
+});
+
+// Render style chips
+function renderStyleChips(){
+  var row=document.getElementById('style-row');
+  var h='';
+  for(var i=0;i<STYLE_LIBRARY.length;i++){
+    h+='<button class="chip'+(i===S.styleIdx?' active':'')+'" data-idx="'+i+'">'+STYLE_LIBRARY[i].name+'</button>';
+  }
+  row.innerHTML=h;
+  document.getElementById('style-pick-label').textContent=STYLE_LIBRARY[S.styleIdx].name+' ▾';
+}
+renderStyleChips();
+
+// Style chip click
+document.getElementById('style-row').addEventListener('click',function(e){
+  if(e.target.classList.contains('chip')){
+    S.styleIdx=parseInt(e.target.dataset.idx);
+    var cs=document.querySelectorAll('#style-row .chip');
+    for(var i=0;i<cs.length;i++)cs[i].classList.toggle('active',i===S.styleIdx);
+    document.getElementById('style-pick-label').textContent=STYLE_LIBRARY[S.styleIdx].name+' ▾';
+  }
+});
+
+// Click on style label to jump to current style in list
+document.getElementById('style-pick-label').addEventListener('click',function(){
+  var row=document.getElementById('style-row');
+  var chip=row.querySelector('.chip.active');
+  if(chip)chip.scrollIntoView({behavior:'smooth',block:'center'});
+});
+
+// Toolbar
+document.getElementById('btn-adjust').addEventListener('click',function(){openSheet('adjust')});
+document.getElementById('btn-history').addEventListener('click',function(){openSheet('history')});
+document.getElementById('btn-chat').addEventListener('click',startIterate);
+document.getElementById('btn-export').addEventListener('click',exportPNG);
+document.getElementById('gal-prev').addEventListener('click',prevImage);
+document.getElementById('gal-next').addEventListener('click',nextImage);
+
+// Upload (multi-file + clipboard paste)
+var uploadedImgs=[]; // [{img, name}]
+var uploadIdx=-1;
+var fileInput=document.getElementById('file-input');
+
+document.getElementById('btn-upload').addEventListener('click',function(){fileInput.click()});
+
+function addUploadedImage(img,name){
+  uploadedImgs.push({img:img,name:name});
+  uploadIdx=uploadedImgs.length-1;
+  renderCanvas(img);
+  S.prompt='';S.currentUrl=null;
+  document.getElementById('prompt-input').value='';
+  updateGalleryUI();
+}
+
+function loadFileList(files){
+  if(!files||!files.length)return;
+  var loaded=0;
+  for(var i=0;i<files.length;i++){
+    (function(file){
+      if(!file.type.match(/image\//))return;
+      var reader=new FileReader();
+      reader.onload=function(e){
+        var img=new Image();
+        img.onload=function(){addUploadedImage(img,file.name);};
+        img.src=e.target.result;
+        loaded++;
+        if(loaded===1)showToast('已加载 '+(files.length>1?files.length+' 张':'')+'图片');
+      };
+      reader.readAsDataURL(file);
+    })(files[i]);
+  }
+  fileInput.value='';
+}
+
+fileInput.addEventListener('change',function(){loadFileList(fileInput.files)});
+
+// Clipboard paste (screenshots)
+document.addEventListener('paste',function(e){
+  var items=e.clipboardData&&e.clipboardData.items;
+  if(!items)return;
+  for(var i=0;i<items.length;i++){
+    if(items[i].type.match(/image\//)){
+      e.preventDefault();
+      var blob=items[i].getAsFile();
+      var reader=new FileReader();
+      reader.onload=function(ev){
+        var img=new Image();
+        img.onload=function(){addUploadedImage(img,'截图 '+(uploadedImgs.length+1))};
+        img.src=ev.target.result;
+      };
+      reader.readAsDataURL(blob);
+      break;
+    }
+  }
+});
+
+// Gallery navigation
+function updateGalleryUI(){
+  var el=document.getElementById('gallery-nav');
+  if(!el)return;
+  if(uploadedImgs.length>1){
+    el.style.display='flex';
+    document.getElementById('gal-count').textContent=(uploadIdx+1)+'/'+uploadedImgs.length;
+  }else{
+    el.style.display='none';
+  }
+  var btn=document.getElementById('btn-upload');
+  if(uploadedImgs.length>0)btn.style.borderColor='rgba(99,102,241,0.4)';
+  // Show style transfer bar when >= 2 images
+  var stBar=document.getElementById('style-transfer-bar');
+  if(stBar)stBar.style.display=uploadedImgs.length>=1?'block':'none';
+}
+
+function prevImage(){
+  if(uploadedImgs.length<2)return;
+  uploadIdx=(uploadIdx-1+uploadedImgs.length)%uploadedImgs.length;
+  renderCanvas(uploadedImgs[uploadIdx].img);
+  updateGalleryUI();
+  showToast(uploadedImgs[uploadIdx].name);
+}
+function nextImage(){
+  if(uploadedImgs.length<2)return;
+  uploadIdx=(uploadIdx+1)%uploadedImgs.length;
+  renderCanvas(uploadedImgs[uploadIdx].img);
+  updateGalleryUI();
+  showToast(uploadedImgs[uploadIdx].name);
+}
+
+// Style transfer: convert images to blobs → send directly to edits API
+// Style extraction: vision API describes style → save for text-to-image
+var extractedStyle='';  // cached style description
+
+function extractStyle(){
+  if(uploadedImgs.length<1)return showToast('请先上传风格参考图');
+
+  // Vision needs API balance. Skip directly to text-based matching.
+  var input=document.getElementById('prompt-input');
+  var hint=input.value.trim();
+  if(!hint){
+    input.placeholder='简要描述参考图的风格（如：水墨画、卡通、油画…）';
+    input.focus();
+    showToast('请在输入框简要描述参考图的风格');
+    return;
+  }
+
+  setLoading(true,'匹配风格...');
+
+  var q='Which of these 25 styles best matches "'+hint+'"? '+
+    STYLE_LIBRARY.map(function(s,i){return (i+1)+'.'+s.name}).join(', ')+
+    '. Reply ONLY: number. Example: "7"';
+
+  fetch('https://text.pollinations.ai/'+encodeURIComponent(q))
+    .then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.text()})
+    .then(function(t){
+      setLoading(false);
+      var num=parseInt(t.trim().match(/\d+/));
+      if(num&&num>=1&&num<=STYLE_LIBRARY.length){
+        S.styleIdx=num-1;
+        renderStyleChips();
+        extractedStyle=STYLE_LIBRARY[S.styleIdx].prompt;
+      }else{
+        // Fallback: use first match in library
+        var hintLower=hint.toLowerCase();
+        for(var i=0;i<STYLE_LIBRARY.length;i++){
+          if(STYLE_LIBRARY[i].name.indexOf(hint)!==-1||STYLE_LIBRARY[i].prompt.toLowerCase().indexOf(hintLower)!==-1){
+            S.styleIdx=i;break;
+          }
+        }
+        extractedStyle=STYLE_LIBRARY[S.styleIdx].prompt;
+      }
+      showStyleResult();
+      showToast('匹配: '+STYLE_LIBRARY[S.styleIdx].name);
+    })
+    .catch(function(e){
+      setLoading(false);
+      // Local fallback: substring match in style names
+      var hintLower=hint.toLowerCase();
+      for(var i=0;i<STYLE_LIBRARY.length;i++){
+        if(STYLE_LIBRARY[i].name.indexOf(hint)!==-1||STYLE_LIBRARY[i].prompt.toLowerCase().indexOf(hintLower)!==-1){
+          S.styleIdx=i;break;
+        }
+      }
+      extractedStyle=STYLE_LIBRARY[S.styleIdx].prompt;
+      showStyleResult();
+      showToast('本地匹配: '+STYLE_LIBRARY[S.styleIdx].name);
+    });
+}
+
+function showStyleResult(){
+  var el=document.getElementById('style-result');
+  var desc=document.getElementById('style-desc');
+  if(el)el.style.display='block';
+  var styleName=STYLE_LIBRARY[S.styleIdx]?STYLE_LIBRARY[S.styleIdx].name:'自定义';
+  if(desc)desc.textContent=styleName+' — '+extractedStyle.slice(0,120);
+  document.getElementById('style-pick-label').textContent=styleName+' ▾';
+  var input=document.getElementById('prompt-input');
+  if(input)input.placeholder='描述内容（风格: '+styleName+'）';
+}
+
+function applyStyleToPrompt(){
+  if(!extractedStyle)return showToast('请先提取风格');
+  var input=document.getElementById('prompt-input');
+  var content=input.value.trim()||S.prompt||'a beautiful scene';
+  var fullPrompt=content+', in the style of '+extractedStyle+', '+QUALITY_SUFFIX;
+  input.value=fullPrompt;
+  showToast('风格已拼入提示词，点生成');
+}
+
+document.getElementById('btn-style-transfer').addEventListener('click',extractStyle);
+
+// Sheet drag
+var tsY=0;
+sheet.addEventListener('touchstart',function(e){tsY=e.touches[0].clientY},{passive:true});
+sheet.addEventListener('touchmove',function(e){if(e.touches[0].clientY-tsY>80&&sheet.scrollTop<=0)closeSheet()},{passive:true});
+
+// Resize
+window.addEventListener('resize',function(){if(S.currentImg)renderCanvas(S.currentImg)});
+
+// Panel resize (desktop)
+var resizeHandle=document.getElementById('resize-handle');
+var controls=document.getElementById('controls');
+var savedW=null;
+try{savedW=parseInt(localStorage.getItem('pf_panel_w'))}catch(e){}
+if(savedW&&savedW>=280&&savedW<=560){
+  document.documentElement.style.setProperty('--panel-w',savedW+'px');
+}
+
+var resizing=false,startX=0,startW=0;
+resizeHandle.addEventListener('mousedown',function(e){
+  if(window.innerWidth<768)return;
+  resizing=true;startX=e.clientX;
+  startW=controls.offsetWidth;
+  resizeHandle.classList.add('dragging');
+  document.body.style.cursor='col-resize';document.body.style.userSelect='none';
+  e.preventDefault();
+});
+window.addEventListener('mousemove',function(e){
+  if(!resizing)return;
+  var w=startW+(startX-e.clientX); // left-drag = wider
+  w=Math.max(280,Math.min(560,w));
+  document.documentElement.style.setProperty('--panel-w',w+'px');
+});
+window.addEventListener('mouseup',function(){
+  if(!resizing)return;
+  resizing=false;
+  resizeHandle.classList.remove('dragging');
+  document.body.style.cursor='';document.body.style.userSelect='';
+  var w=controls.offsetWidth;
+  try{localStorage.setItem('pf_panel_w',String(w))}catch(e){}
+  if(S.currentImg)renderCanvas(S.currentImg);
+});
+// Touch support
+resizeHandle.addEventListener('touchstart',function(e){
+  if(window.innerWidth<768)return;
+  resizing=true;startX=e.touches[0].clientX;
+  startW=controls.offsetWidth;
+  resizeHandle.classList.add('dragging');
+  e.preventDefault();
+},{passive:false});
+window.addEventListener('touchmove',function(e){
+  if(!resizing)return;
+  var w=startW+(startX-e.touches[0].clientX);
+  w=Math.max(280,Math.min(560,w));
+  document.documentElement.style.setProperty('--panel-w',w+'px');
+},{passive:false});
+window.addEventListener('touchend',function(){
+  if(!resizing)return;
+  resizing=false;
+  resizeHandle.classList.remove('dragging');
+  var w=controls.offsetWidth;
+  try{localStorage.setItem('pf_panel_w',String(w))}catch(e){}
+  if(S.currentImg)renderCanvas(S.currentImg);
+});
+
+// Error catch
+window.addEventListener('error',function(e){if(!(e.target&&e.target.tagName==='IMG'))status('Error: '+(e.message||'unknown'),true)});
+
+status('✓ 就绪');
+
+}catch(err){status('初始化失败: '+err.message,true);console.error(err)}
+})();
+</script>
+</body>
+</html>
